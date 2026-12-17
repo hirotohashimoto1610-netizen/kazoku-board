@@ -63,6 +63,10 @@ textarea{resize:none}
 .ph{position:relative;border-radius:12px;overflow:hidden;background:var(--bd);aspect-ratio:1;border:0;padding:0}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .ph span{position:absolute;left:0;right:0;bottom:0;padding:2px 6px;font-size:11px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.55));text-align:left}
+.cpv{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:12;display:flex;align-items:flex-end;justify-content:center}
+.cpv .sh{background:var(--bg);width:100%;max-width:640px;max-height:90vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(20px + env(safe-area-inset-bottom))}
+.cmt{width:100%;margin-top:8px}
+.cmtv{margin-top:8px;padding:6px 10px;background:var(--acbg,#eef);border-radius:10px;font-size:14px;white-space:pre-wrap;word-break:break-word}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;color:#fff}
 .ov img{max-width:100%;max-height:72vh;border-radius:8px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
@@ -247,10 +251,37 @@ function drawPlans(){
     const t=(k,l)=>me?`<label class="sub">${l}<br><input type="time" data-k="${k}" value="${esc(p[k]||'')}"></label>`:`<div><span class="sub">${l}</span><br><span class="tm">${p[k]?esc(p[k]):'未定'}</span></div>`;
     return `<div class="card"><div class="pn"><i class="dot" style="background:${m.color}"></i>${esc(m.name)}${me?'（あなた）':''}</div>
     <div class="row" style="gap:20px">${t('wake','起きる時間')}${t('home','帰宅時間')}</div>
-    <div class="meals">${MEALS.map(([k,l])=>{const v=p[k]||'',s=MS[v];return me?`<button class="ml ${v}" data-m="${k}">${l}ごはん<small>${s[0]} ${s[1]}</small></button>`:`<div class="ml ${v}" style="display:flex;flex-direction:column;justify-content:center;align-items:center;border:1px solid var(--bd);border-radius:12px">${l}<small>${s[0]} ${s[1]}</small></div>`}).join('')}</div></div>`}).join('');
-  el.querySelectorAll('input[type=time]').forEach(i=>i.onchange=()=>savePlan({[i.dataset.k]:i.value}));
+    ${me?`<input type="text" class="cmt" data-k="c" maxlength="60" placeholder="コメント（例：友だちと食べてくる）" value="${esc(p.c||'')}">`:(p.c?`<div class="cmtv">💬 ${esc(p.c)}</div>`:'')}
+    <div class="meals">${MEALS.map(([k,l])=>{const v=p[k]||'',s=MS[v];return me?`<button class="ml ${v}" data-m="${k}">${l}ごはん<small>${s[0]} ${s[1]}</small></button>`:`<div class="ml ${v}" style="display:flex;flex-direction:column;justify-content:center;align-items:center;border:1px solid var(--bd);border-radius:12px">${l}<small>${s[0]} ${s[1]}</small></div>`}).join('')}</div>${me?'<div style="margin-top:10px"><button class="sm" data-cp="1">📋 この日の内容を他の日にコピー</button></div>':''}</div>`}).join('');
+  el.querySelectorAll('input[type=time],input.cmt').forEach(i=>i.onchange=()=>savePlan({[i.dataset.k]:i.value.trim?i.value.trim():i.value}));
+  el.querySelectorAll('button[data-cp]').forEach(b=>b.onclick=openCopy);
   el.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>{const k=b.dataset.m,v=get(A.u.uid)[k]||'';savePlan({[k]:v===''?'y':v==='y'?'n':''})});
 }
+const PK=['wake','home','mb','ml','md','c'];
+function openCopy(){
+  const src=A.plans.find(x=>x.id===A.day+'_'+A.u.uid)||{};
+  const days=[];for(let i=0;i<14;i++){const d=new Date();d.setDate(d.getDate()+i);const k=ymd(d);if(k!==A.day)days.push({k,l:(i===0?'今日 ':i===1?'明日 ':'')+(d.getMonth()+1)+'/'+d.getDate()+'('+WD[d.getDay()]+')'})}
+  const after=days.filter(d=>d.k>A.day);
+  const o=document.createElement('div');o.className='cpv';
+  o.innerHTML=`<div class="sh"><h2 style="margin:0 0 4px">他の日にコピー</h2><div class="sub">${fmtDay(A.day)}の「起きる時間・帰宅時間・ごはん・コメント」を、選んだ日にコピーします。選んだ日の内容は上書きされます。</div>
+  <div class="row" style="gap:6px;margin:10px 0;flex-wrap:wrap"><button class="sm" data-q="1">翌日</button><button class="sm" data-q="3">翌日から3日間</button><button class="sm" data-q="7">翌日から7日間</button><button class="sm" data-q="0">選び直す</button></div>
+  <div class="chips" style="flex-wrap:wrap;overflow:visible" id="cpd">${days.map(d=>`<button class="chip" data-k="${d.k}">${d.l}</button>`).join('')}</div>
+  <div id="cpe"></div><div class="row" style="gap:8px;margin-top:14px"><button class="pri" id="cpg">コピーする</button><button id="cpx">閉じる</button></div></div>`;
+  document.body.appendChild(o);
+  const sel=new Set(),chips=[...o.querySelectorAll('#cpd .chip')];
+  const paint=()=>chips.forEach(c=>c.classList.toggle('on',sel.has(c.dataset.k)));
+  chips.forEach(c=>c.onclick=()=>{sel.has(c.dataset.k)?sel.delete(c.dataset.k):sel.add(c.dataset.k);paint()});
+  o.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const n=+b.dataset.q;sel.clear();after.slice(0,n).forEach(d=>sel.add(d.k));paint()});
+  o.querySelector('#cpx').onclick=()=>o.remove();
+  o.onclick=e=>{if(e.target===o)o.remove()};
+  o.querySelector('#cpg').onclick=async()=>{
+    if(!sel.size){o.querySelector('#cpe').innerHTML='<div class="warn">コピーする日を選んでください</div>';return}
+    const data={};PK.forEach(k=>data[k]=src[k]||'');
+    try{await Promise.all([...sel].map(k=>DB.set(A.fid,'plans',k+'_'+A.u.uid,{date:k,uid:A.u.uid,u:Date.now(),...data})));touch('plans');o.remove()}
+    catch(e){o.querySelector('#cpe').innerHTML=`<div class="warn">${esc(emsg(e.code||e.message))}</div>`}
+  };
+}
+const fmtDay=k=>{const d=new Date(k+'T00:00:00');return (d.getMonth()+1)+'/'+d.getDate()+'('+WD[d.getDay()]+')'};
 async function savePlan(patch){
   try{await DB.set(A.fid,'plans',A.day+'_'+A.u.uid,{date:A.day,uid:A.u.uid,u:Date.now(),...patch});touch('plans')}catch(e){A.err=emsg(e.code||e.message);renderBanner()}
 }
